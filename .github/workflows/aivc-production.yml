@@ -1,0 +1,72 @@
+
+name: AIVC - First Deployment
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aivc-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate PHP
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Validate required files
+        run: |
+          test -f api/index.php
+          test -f api/config.php
+
+      - name: Validate PHP syntax
+        run: |
+          find api -type f -name '*.php' -print0 |
+            xargs -0 -r -n1 php -l
+
+  deploy:
+    name: Deploy AIVC Backend
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Deploy to cPanel via FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          local-dir: ./api/
+          server-dir: ./
+          dry-run: false
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.github/**
+            **/README.md
+            **/.env
+            **/.env.*
+            **/node_modules/**
