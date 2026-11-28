@@ -1,0 +1,64 @@
+
+name: AIVC - Deploy to PHP.ID
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aivc-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate PHP
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Validate PHP syntax
+        run: |
+          find api -type f -name '*.php' -print0 |
+          xargs -0 -r -n1 php -l
+
+      - name: Check required files
+        run: |
+          test -f api/index.php
+          test -f api/config.php
+
+  deploy:
+    name: Deploy AIVC
+    needs: validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy API to PHP.ID
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.6
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          local-dir: ./api/
+          server-dir: /api/
+          exclude: |
+            **/.git*
+            **/.github/**
+            **/README.md
