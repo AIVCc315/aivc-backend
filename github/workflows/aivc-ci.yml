@@ -1,0 +1,42 @@
+
+name: AIVC Backend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aivc-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php-validation:
+    name: Validate PHP Backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Check PHP syntax
+        run: |
+          find api -type f -name '*.php' -print0 |
+          xargs -0 -r -n1 php -l
+
+      - name: Verify required files
+        run: |
+          test -f api/index.php
+          test -f api/config.php
+          echo "AIVC basic file checks passed"
