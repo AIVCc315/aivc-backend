@@ -1,0 +1,122 @@
+
+<?php
+require_once __DIR__ . '/config.php';
+
+header('Content-Type: application/json; charset=utf-8');
+
+function response($success, $data = [], $status = 200) {
+    http_response_code($status);
+    echo json_encode(array_merge([
+        'success' => $success
+    ], $data), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function generateArticle($topic) {
+    $prompt = "
+Kamu adalah jurnalis profesional InfoNexa.
+
+Buat artikel berkualitas berdasarkan topik:
+{$topic}
+
+Ketentuan:
+- Bahasa Indonesia profesional dan natural.
+- Judul SEO maksimal 65 karakter.
+- Meta description maksimal 160 karakter.
+- Artikel informatif, orisinal, dan mendalam.
+- Gunakan heading H2 dan H3.
+- Tambahkan FAQ yang relevan.
+- Jangan mengarang fakta atau sumber.
+- Sertakan kata kunci SEO.
+
+Keluarkan JSON dengan struktur:
+{
+  \"title\": \"Judul artikel\",
+  \"description\": \"Meta description\",
+  \"keywords\": [\"kata kunci\"],
+  \"content\": \"Isi artikel HTML\"
+}
+";
+
+    $url = 'https://generativelanguage.googleapis.com/v1beta/models/'
+        . GEMINI_MODEL . ':generateContent';
+
+    $payload = [
+        'contents' => [[
+            'parts' => [[
+                'text' => $prompt
+            ]]
+        ]],
+        'generationConfig' => [
+            'responseMimeType' => 'application/json',
+            'temperature' => 0.7
+        ]
+    ];
+
+    $ch = curl_init($url);
+
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'x-goog-api-key: ' . GEMINI_API_KEY
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload),
+        CURLOPT_TIMEOUT => 120
+    ]);
+
+    $result = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $error = curl_error($ch);
+
+    curl_close($ch);
+
+    if ($error) {
+        throw new Exception('Koneksi Gemini gagal: ' . $error);
+    }
+
+    $data = json_decode($result, true);
+
+    if ($httpCode !== 200) {
+        throw new Exception(
+            $data['error']['message'] ?? 'Gemini API gagal.'
+        );
+    }
+
+    $text = $data['candidates'][0]['content']['parts'][0]['text'] ?? '';
+
+    $article = json_decode($text, true);
+
+    if (!$article || empty($article['title']) ||
+        empty($article['content'])) {
+        throw new Exception('Format artikel dari Gemini tidak valid.');
+    }
+
+    return $article;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    response(false, ['message' => 'Gunakan metode POST.'], 405);
+}
+
+$input = json_decode(file_get_contents('php://input'), true);
+$topic = trim($input['topic'] ?? '');
+
+if ($topic === '') {
+    response(false, ['message' => 'Topik artikel wajib diisi.'], 400);
+}
+
+try {
+    $article = generateArticle($topic);
+
+    response(true, [
+        'message' => 'Artikel berhasil dibuat.',
+        'article' => $article
+    ]);
+
+} catch (Throwable $e) {
+    response(false, [
+        'message' => $e->getMessage()
+    ], 500);
+}
